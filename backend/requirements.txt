@@ -1,0 +1,13 @@
+fastapi 
+uvicorn 
+python-dotenv
+tavily-python
+aiosqlite
+google-adk[db]==2.16.0
+alembic
+PyJWT
+pwdlib[argon2]
+email-validator
+pytest
+pytest-asyncio
+httpx
