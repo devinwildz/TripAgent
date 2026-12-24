@@ -186,8 +186,7 @@ Deploy `backend` as a persistent ASGI web service on a Python hosting provider
 - **Install command:** `pip install -r requirements.txt`
 - **Start command:** `uvicorn main:app --host 0.0.0.0 --port $PORT`
 - All required backend environment variables from the table above
-- `CORS_ORIGINS` with the exact deployed Vercel site origin, such as
-  `https://your-project.vercel.app`
+- `CORS_ORIGINS=https://trip-agentic.vercel.app`
 - A durable production database in `DATABASE_URL`
 
 Do not rely on an ephemeral host filesystem for SQLite in production: local

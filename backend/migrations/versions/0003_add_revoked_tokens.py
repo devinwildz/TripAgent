@@ -18,30 +18,40 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "revoked_tokens",
-        sa.Column("jti", sa.String(), nullable=False),
-        sa.Column("user_id", sa.String(), nullable=False),
-        sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column(
-            "revoked_at",
-            sa.DateTime(timezone=True),
-            server_default=sa.func.now(),
-            nullable=False,
-        ),
-        sa.ForeignKeyConstraint(
+    connection = op.get_bind()
+
+    if not sa.inspect(connection).has_table("revoked_tokens"):
+        op.create_table(
+            "revoked_tokens",
+            sa.Column("jti", sa.String(), nullable=False),
+            sa.Column("user_id", sa.String(), nullable=False),
+            sa.Column("expires_at", sa.DateTime(timezone=True), nullable=False),
+            sa.Column(
+                "revoked_at",
+                sa.DateTime(timezone=True),
+                server_default=sa.func.now(),
+                nullable=False,
+            ),
+            sa.ForeignKeyConstraint(
+                ["user_id"],
+                ["users.id"],
+                ondelete="CASCADE",
+            ),
+            sa.PrimaryKeyConstraint("jti"),
+        )
+
+    index_name = op.f("ix_revoked_tokens_user_id")
+    existing_indexes = {
+        index["name"]
+        for index in sa.inspect(connection).get_indexes("revoked_tokens")
+    }
+    if index_name not in existing_indexes:
+        op.create_index(
+            index_name,
+            "revoked_tokens",
             ["user_id"],
-            ["users.id"],
-            ondelete="CASCADE",
-        ),
-        sa.PrimaryKeyConstraint("jti"),
-    )
-    op.create_index(
-        op.f("ix_revoked_tokens_user_id"),
-        "revoked_tokens",
-        ["user_id"],
-        unique=False,
-    )
+            unique=False,
+        )
 
 
 def downgrade() -> None:
