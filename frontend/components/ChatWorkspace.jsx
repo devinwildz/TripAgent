@@ -6,12 +6,18 @@ import {
   Sparkles,
   Bot,
   ArrowUp,
-  Search,
-  Heart,
-  MessageSquare,
+  ArrowLeft,
   Copy,
   Plus,
+  BookmarkCheck,
+  BookmarkPlus,
+  CalendarDays,
+  ChevronDown,
+  MapPin,
+  Trash2,
+  Users,
 } from "lucide-react";
+import { toast } from "sonner";
 
 function formatValue(value) {
   if (value === null || value === undefined) return "Not specified";
@@ -159,17 +165,284 @@ function renderAssistantContent(content) {
   });
 }
 
+function getActivityText(activity) {
+  if (typeof activity === "string") return activity;
+  if (!activity || typeof activity !== "object") return String(activity);
+  return activity.activity || activity.title || activity.description || "Activity";
+}
+
+function SavedTripsPanel({
+  savedTrips,
+  hasLoadedSavedTrips,
+  savedTripsError,
+  onRetry,
+  onDelete,
+  onBackToChat,
+}) {
+  const [expandedTripId, setExpandedTripId] = useState(null);
+  const pageHeader = (
+    <div className="mb-6 flex items-start justify-between gap-4">
+      <div>
+        <h2 className="text-xl font-semibold text-[#292a31]">Saved trips</h2>
+        <p className="mt-1 text-sm text-gray-500">
+          Your itineraries are saved separately from chat history.
+        </p>
+      </div>
+      <button
+        type="button"
+        onClick={onBackToChat}
+        className="inline-flex shrink-0 items-center gap-2 rounded-lg border border-[#e9eaf0] px-3 py-2 text-sm font-semibold text-[#666b76] transition hover:bg-[#f7f7f9] hover:text-[#9250df]"
+      >
+        <ArrowLeft size={15} />
+        Back to chat
+      </button>
+    </div>
+  );
+
+  if (!hasLoadedSavedTrips) {
+    return (
+      <div className="flex flex-1 flex-col p-5 md:p-7">
+        {pageHeader}
+        <div className="flex flex-1 items-center justify-center text-sm text-gray-400">
+          Loading saved trips...
+        </div>
+      </div>
+    );
+  }
+
+  if (savedTripsError) {
+    return (
+      <div className="flex flex-1 flex-col p-5 md:p-7">
+        {pageHeader}
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
+          <p className="text-sm text-red-500">{savedTripsError}</p>
+          <button
+            onClick={onRetry}
+            className="rounded-lg bg-[#9855e8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#8544d4]"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (savedTrips.length === 0) {
+    return (
+      <div className="flex flex-1 flex-col p-5 md:p-7">
+        {pageHeader}
+        <div className="flex flex-1 flex-col items-center justify-center p-6 text-center">
+          <div className="mb-4 grid size-14 place-items-center rounded-2xl bg-[#f4edff] text-[#9855e8]">
+            <BookmarkCheck size={25} />
+          </div>
+          <h3 className="text-lg font-semibold text-[#292a31]">No saved trips yet</h3>
+          <p className="mt-2 max-w-sm text-sm leading-6 text-gray-400">
+            Save a finished itinerary from any chat. Saved trips stay here even
+            after you delete the conversation.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="custom-scrollbar flex-1 overflow-y-auto px-5 py-6 md:px-7">
+      <div className="w-full max-w-6xl">
+        {pageHeader}
+
+        <div className="grid gap-4 md:grid-cols-2">
+          {savedTrips.map((savedTrip) => {
+            const tripPlan = savedTrip.trip_data?.trip_plan || {};
+            const tripContext = savedTrip.trip_data?.trip_context || {};
+            const itinerary = tripPlan.itinerary || [];
+            const isExpanded = expandedTripId === savedTrip.id;
+            const duration = tripPlan.duration_days || tripContext.duration_days;
+            const budget =
+              tripPlan.estimated_budget ?? tripContext.total_budget;
+            const currency = tripPlan.currency || tripContext.currency || "INR";
+            const travelers = tripContext.travelers;
+            const origin = tripContext.origin;
+
+            return (
+              <article
+                key={savedTrip.id}
+                className="overflow-hidden rounded-2xl border border-[#e9eaf0] bg-white shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-3 bg-[#f4edff] p-4">
+                  <div className="min-w-0">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#9250df]">
+                      Saved itinerary
+                    </p>
+                    <h3 className="mt-1 truncate text-lg font-semibold text-[#292a31]">
+                      {savedTrip.destination}
+                    </h3>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(savedTrip)}
+                    aria-label={`Delete saved ${savedTrip.destination} trip`}
+                    title="Remove saved trip"
+                    className="rounded-lg p-2 text-gray-400 transition hover:bg-white hover:text-red-500"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+
+                <div className="p-4">
+                  <div className="flex flex-wrap gap-x-4 gap-y-2 text-xs text-gray-500">
+                    {duration && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <CalendarDays size={14} className="text-[#9855e8]" />
+                        {duration} {duration === 1 ? "day" : "days"}
+                      </span>
+                    )}
+                    {origin && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <MapPin size={14} className="text-[#9855e8]" />
+                        From {origin}
+                      </span>
+                    )}
+                    {travelers && (
+                      <span className="inline-flex items-center gap-1.5">
+                        <Users size={14} className="text-[#9855e8]" />
+                        {travelers} {travelers === 1 ? "traveler" : "travelers"}
+                      </span>
+                    )}
+                  </div>
+
+                  {budget !== undefined && budget !== null && (
+                    <p className="mt-3 text-sm font-semibold text-[#454650]">
+                      Estimated budget: {currency} {Number(budget).toLocaleString()}
+                    </p>
+                  )}
+
+                  <p className="mt-2 text-xs text-gray-400">
+                    Saved {new Date(savedTrip.created_at).toLocaleDateString()}
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedTripId(isExpanded ? null : savedTrip.id)
+                    }
+                    aria-expanded={isExpanded}
+                    className="mt-4 flex w-full items-center justify-between border-t border-[#e9eaf0] pt-3 text-sm font-semibold text-[#9250df]"
+                  >
+                    {isExpanded ? "Hide itinerary" : "View itinerary"}
+                    <ChevronDown
+                      size={16}
+                      className={`transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                    />
+                  </button>
+
+                  {isExpanded && (
+                    <div className="mt-3 space-y-4">
+                      {itinerary.map((day) => (
+                        <div key={day.day}>
+                          <h4 className="text-sm font-semibold text-[#292a31]">
+                            Day {day.day}: {day.title}
+                          </h4>
+                          <ul className="mt-1 list-outside list-disc space-y-1 pl-4 text-xs leading-5 text-gray-600">
+                            {(day.activities || []).map((activity, index) => (
+                              <li key={`${day.day}-${index}`}>
+                                {getActivityText(activity)}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                      {tripPlan.budget_breakdown && (
+                        <div className="border-t border-[#e9eaf0] pt-3">
+                          <h4 className="text-sm font-semibold text-[#292a31]">
+                            Budget breakdown
+                          </h4>
+                          <dl className="mt-2 grid grid-cols-1 gap-y-1.5 text-xs">
+                            {Object.entries(tripPlan.budget_breakdown).map(
+                              ([category, amount]) => (
+                                <div
+                                  key={category}
+                                  className="flex items-start justify-between gap-3 text-gray-500"
+                                >
+                                  <dt className="min-w-0 capitalize">
+                                    {category.replace(/_/g, " ")}
+                                  </dt>
+                                  <dd className="shrink-0 text-right font-medium text-[#454650]">
+                                    {currency} {Number(amount).toLocaleString()}
+                                  </dd>
+                                </div>
+                              ),
+                            )}
+                          </dl>
+                        </div>
+                      )}
+                      {tripPlan.transport_options?.length > 0 && (
+                        <div className="border-t border-[#e9eaf0] pt-3">
+                          <h4 className="text-sm font-semibold text-[#292a31]">
+                            Transport options
+                          </h4>
+                          <ul className="mt-1 space-y-2 text-xs leading-5 text-gray-600">
+                            {tripPlan.transport_options.map((option, index) => (
+                              <li key={`${option.mode}-${index}`}>
+                                <span className="font-semibold">
+                                  {option.mode}
+                                </span>
+                                {option.estimated_duration &&
+                                  ` · ${option.estimated_duration}`}
+                                {option.estimated_fare &&
+                                  ` · ${option.estimated_fare}`}
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                      {tripPlan.travel_tips?.length > 0 && (
+                        <div className="border-t border-[#e9eaf0] pt-3">
+                          <h4 className="text-sm font-semibold text-[#292a31]">
+                            Travel tips
+                          </h4>
+                          <ul className="mt-1 list-outside list-disc space-y-1 pl-4 text-xs leading-5 text-gray-600">
+                            {tripPlan.travel_tips.map((tip, index) => (
+                              <li key={index}>{tip}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+let nextMessageId = 0;
+
+function createMessageId() {
+  nextMessageId += 1;
+  return `${Date.now()}-${nextMessageId}`;
+}
+
 export default function ChatWorkspace({
   onTripPlan,
   selectedSessionId,
   onSessionChange,
   userInitial,
+  activeView = "chat",
+  onViewChange,
 }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [savedTrips, setSavedTrips] = useState([]);
+  const [hasLoadedSavedTrips, setHasLoadedSavedTrips] = useState(false);
+  const [savedTripsError, setSavedTripsError] = useState("");
+  const [savedTripsRefreshKey, setSavedTripsRefreshKey] = useState(0);
   const streamingSessionIdRef = useRef(null);
   const fullChatTitle =
     messages
@@ -224,16 +497,22 @@ export default function ChatWorkspace({
 
         if (!active) return;
 
-        const restoredMessages = data.messages.map((item) => {
+        const restoredMessages = data.messages.map((item, index) => {
           const isUser = item.role === "user";
 
           return {
+            id: `${selectedSessionId}-${index}`,
             role: isUser ? "user" : "assistant",
             content: isUser
               ? formatStoredUserMessage(item.message)
               : formatTripResponse(
                   sanitizeAssistantResponse(item.message),
                 ),
+            tripPlan:
+              !isUser && item.trip_plan?.status === "complete"
+                ? item.trip_plan
+                : null,
+            saveStatus: "idle",
           };
         });
 
@@ -282,6 +561,138 @@ export default function ChatWorkspace({
     };
   }, [onTripPlan, selectedSessionId]);
 
+  useEffect(() => {
+    if (activeView !== "saved") return;
+
+    let active = true;
+    const token = localStorage.getItem("access_token");
+    if (!token) return;
+
+    async function loadSavedTrips() {
+      try {
+        const response = await fetch(
+          `${process.env.NEXT_PUBLIC_API_URL}/saved-trips`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to load saved trips.");
+        }
+
+        const data = await response.json();
+        if (active) {
+          setSavedTrips(data);
+          setSavedTripsError("");
+        }
+      } catch (error) {
+        if (active) {
+          console.error("Failed to load saved trips:", error);
+          setSavedTripsError(error.message || "Unable to load saved trips.");
+        }
+      } finally {
+        if (active) setHasLoadedSavedTrips(true);
+      }
+    }
+
+    loadSavedTrips();
+
+    return () => {
+      active = false;
+    };
+  }, [activeView, savedTripsRefreshKey]);
+
+  async function saveTripForMessage(messageId, trip) {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      toast.error("Please sign in again to save this trip.");
+      return;
+    }
+
+    setMessages((items) =>
+      items.map((item) =>
+        item.id === messageId ? { ...item, saveStatus: "saving" } : item,
+      ),
+    );
+
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/saved-trips`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ trip }),
+        },
+      );
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(
+          errorData.detail || errorData.message || "Unable to save this trip.",
+        );
+      }
+
+      const savedTrip = await response.json();
+      setMessages((items) =>
+        items.map((item) =>
+          item.id === messageId
+            ? {
+                ...item,
+                saveStatus: "saved",
+                savedTripId: savedTrip.id,
+              }
+            : item,
+        ),
+      );
+      toast.success(`${savedTrip.destination} trip saved.`);
+    } catch (error) {
+      console.error("Failed to save trip:", error);
+      setMessages((items) =>
+        items.map((item) =>
+          item.id === messageId ? { ...item, saveStatus: "idle" } : item,
+        ),
+      );
+      toast.error(error.message || "Unable to save this trip.");
+    }
+  }
+
+  async function deleteSavedTrip(savedTrip) {
+    const token = localStorage.getItem("access_token");
+    if (!token) {
+      toast.error("Please sign in again to delete this saved trip.");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `${process.env.NEXT_PUBLIC_API_URL}/saved-trips/${savedTrip.id}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(
+          errorData.detail || "Unable to delete this saved trip.",
+        );
+      }
+
+      setSavedTrips((items) =>
+        items.filter((item) => item.id !== savedTrip.id),
+      );
+      toast.success(`${savedTrip.destination} trip removed from Saved.`);
+    } catch (error) {
+      console.error("Failed to delete saved trip:", error);
+      toast.error(error.message || "Unable to delete this saved trip.");
+    }
+  }
+
   const handleSubmit = async (e) => {
     e?.preventDefault();
 
@@ -297,11 +708,19 @@ export default function ChatWorkspace({
     }
 
     setMessage("");
+    const userMessageId = createMessageId();
+    const assistantMessageId = createMessageId();
 
     setMessages((prev) => [
       ...prev,
-      { role: "user", content: userMessage },
-      { role: "assistant", content: "" },
+      { id: userMessageId, role: "user", content: userMessage },
+      {
+        id: assistantMessageId,
+        role: "assistant",
+        content: "",
+        tripPlan: null,
+        saveStatus: "idle",
+      },
     ]);
 
     setIsLoading(true);
@@ -340,15 +759,11 @@ export default function ChatWorkspace({
 
       const updateAssistantMessage = (text) => {
         setMessages((prev) => {
-          const updated = [...prev];
-          const lastIndex = updated.length - 1;
-
-          updated[lastIndex] = {
-            ...updated[lastIndex],
-            content: text,
-          };
-
-          return updated;
+          return prev.map((item) =>
+            item.id === assistantMessageId
+              ? { ...item, content: text }
+              : item,
+          );
         });
       };
 
@@ -386,6 +801,13 @@ export default function ChatWorkspace({
 
         if (eventName === "trip") {
           onTripPlan?.(data.plan);
+          setMessages((prev) =>
+            prev.map((item) =>
+              item.id === assistantMessageId
+                ? { ...item, tripPlan: data.plan }
+                : item,
+            ),
+          );
         }
 
         if (eventName === "error") {
@@ -440,14 +862,11 @@ export default function ChatWorkspace({
       console.error("Chat error:", error);
 
       setMessages((prev) => {
-        const updated = [...prev];
-
-        updated[updated.length - 1] = {
-          ...updated[updated.length - 1],
-          content: `Error: ${error.message}`,
-        };
-
-        return updated;
+        return prev.map((item) =>
+          item.id === assistantMessageId
+            ? { ...item, content: `Error: ${error.message}` }
+            : item,
+        );
       });
     } finally {
       setIsLoading(false);
@@ -459,6 +878,7 @@ export default function ChatWorkspace({
     setMessage("");
     onSessionChange?.(null);
     onTripPlan?.(null);
+    onViewChange?.("chat");
   }
 
   async function copyMessage(content) {
@@ -468,6 +888,7 @@ export default function ChatWorkspace({
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-white">
       {/* Header */}
+      {activeView !== "saved" && (
       <header className="flex h-[65px] shrink-0 items-center justify-between border-b border-[#eeeeF2] px-5 md:px-7">
         <div className="min-w-0 flex-1">
           <h2
@@ -492,25 +913,22 @@ export default function ChatWorkspace({
           </button>
         </div>
       </header>
+      )}
 
-      {/* Tabs */}
-      <div className="flex shrink-0 items-center justify-center gap-1 border-b border-[#f0f0f3] px-4 py-3">
-        <button className="flex items-center gap-1.5 rounded-full border border-[#e9e5f2] bg-[#f6f0ff] px-3 py-1.5 text-xs font-semibold text-[#9250df]">
-          <MessageSquare size={13} />
-          Chat
-        </button>
-
-        <button className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-50">
-          <Search size={13} />
-          Search
-        </button>
-
-        <button className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs text-gray-500 hover:bg-gray-50">
-          <Heart size={13} />
-          Saved
-        </button>
-      </div>
-
+      {activeView === "saved" ? (
+        <SavedTripsPanel
+          savedTrips={savedTrips}
+          hasLoadedSavedTrips={hasLoadedSavedTrips}
+          savedTripsError={savedTripsError}
+          onRetry={() => {
+            setHasLoadedSavedTrips(false);
+            setSavedTripsRefreshKey((key) => key + 1);
+          }}
+          onDelete={deleteSavedTrip}
+          onBackToChat={() => onViewChange?.("chat")}
+        />
+      ) : (
+        <>
       {/* Messages */}
       <div className="custom-scrollbar flex-1 overflow-y-auto px-4 py-6 md:px-7">
         <div className="mx-auto max-w-[690px] space-y-6">
@@ -548,7 +966,7 @@ export default function ChatWorkspace({
           ) : (
             messages.map((item, index) => (
               <div
-                key={`${item.role}-${index}`}
+                key={item.id || `${item.role}-${index}`}
                 className={`flex items-start gap-2.5 ${
                   item.role === "user" ? "justify-end" : ""
                 }`}
@@ -593,13 +1011,42 @@ export default function ChatWorkspace({
                   )}
 
                   {item.role === "assistant" && item.content && (
-                    <button
-                      onClick={() => copyMessage(item.content)}
-                      className="mt-3 rounded-lg p-2 text-gray-400 hover:bg-gray-100"
-                      aria-label="Copy response"
-                    >
-                      <Copy size={14} />
-                    </button>
+                    <div className="mt-3 flex items-center gap-2">
+                      <button
+                        onClick={() => copyMessage(item.content)}
+                        className="rounded-lg p-2 text-gray-400 hover:bg-gray-100"
+                        aria-label="Copy response"
+                      >
+                        <Copy size={14} />
+                      </button>
+                      {item.tripPlan?.status === "complete" &&
+                        item.tripPlan.trip_plan && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              saveTripForMessage(item.id, item.tripPlan)
+                            }
+                            disabled={item.saveStatus === "saving" || item.saveStatus === "saved"}
+                            aria-label={
+                              item.saveStatus === "saved"
+                                ? `Saved ${item.tripPlan.trip_plan.destination} trip`
+                                : `Save ${item.tripPlan.trip_plan.destination} trip`
+                            }
+                            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#9250df] transition hover:bg-[#f4edff] disabled:cursor-default disabled:opacity-70"
+                          >
+                            {item.saveStatus === "saved" ? (
+                              <BookmarkCheck size={14} />
+                            ) : (
+                              <BookmarkPlus size={14} />
+                            )}
+                            {item.saveStatus === "saving"
+                              ? "Saving..."
+                              : item.saveStatus === "saved"
+                                ? "Saved"
+                                : "Save trip"}
+                          </button>
+                        )}
+                    </div>
                   )}
                 </div>
 
@@ -665,6 +1112,8 @@ export default function ChatWorkspace({
           </p>
         </div>
       </div>
+        </>
+      )}
     </section>
   );
 }

@@ -22,6 +22,24 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+describe("Sidebar home link", () => {
+  it("links the Triply logo to the landing page", () => {
+    render(
+      <Sidebar
+        isOpen={false}
+        onClose={vi.fn()}
+        onSelectConversation={vi.fn()}
+        selectedSessionId={null}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Triply home" })).toHaveAttribute(
+      "href",
+      "/",
+    );
+  });
+});
+
 describe("Sidebar conversation deletion", () => {
   it("deletes a conversation and notifies the parent", async () => {
     localStorage.setItem("access_token", "test-token");

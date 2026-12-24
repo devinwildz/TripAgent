@@ -9,7 +9,7 @@ and conversation history, and can look up destination photos.
 - Account registration, login, and authenticated conversations
 - AI-generated, day-by-day trip plans with budgets and transport options
 - Streaming chat responses
-- Saved conversation and trip context
+- Saved conversation history and trip context, plus saved itinerary cards that remain available after chat deletion
 - Destination photos from Unsplash, with photographer attribution
 - Light and dark themes
 
@@ -174,7 +174,7 @@ platform.
 
 1. Import the repository into Vercel.
 2. Set the project **Root Directory** to `frontend`.
-3. Add `NEXT_PUBLIC_API_URL` with the deployed backend base URL.
+3. Set `NEXT_PUBLIC_API_URL=https://tripagent-3b5x.onrender.com`.
 4. Deploy. Redeploy after changing this variable.
 
 ### FastAPI backend

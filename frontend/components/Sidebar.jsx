@@ -1,6 +1,7 @@
 "use client";
 import { LogOut, Moon, Sun, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -14,9 +15,9 @@ import {
 } from "lucide-react";
 
 const navigation = [
-  { label: "AI Chat", icon: MessageSquare, active: true },
-  { label: "Saved", icon: Heart },
-  { label: "About", icon: Info },
+  { label: "AI Chat", icon: MessageSquare, view: "chat" },
+  { label: "Saved", icon: Heart, view: "saved" },
+  
 ];
 
 export default function Sidebar({
@@ -27,6 +28,8 @@ export default function Sidebar({
   selectedSessionId,
   conversationRefreshKey,
   onUserLoaded,
+  activeView = "chat",
+  onViewChange,
 }) {
   const router = useRouter();
   const [user, setUser] = useState(null);
@@ -159,14 +162,18 @@ export default function Sidebar({
       >
         {/* Logo */}
         <div className="flex h-[65px] shrink-0 items-center justify-between border-b border-[#f0f0f3] px-5">
-          <div className="flex items-center gap-2.5">
+          <Link
+            href="/"
+            aria-label="Triply home"
+            className="flex items-center gap-2.5"
+          >
             <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#17191f] text-white">
               <Compass size={20} />
             </div>
             <span className="sidebar-brand text-[19px] font-bold tracking-tight text-[#24252c]">
               Triply
             </span>
-          </div>
+          </Link>
 
           <button
             onClick={onClose}
@@ -192,12 +199,15 @@ export default function Sidebar({
                 return (
                   <button
                     key={item.label}
-                    onClick={onClose}
+                    onClick={() => {
+                      if (item.view) onViewChange?.(item.view);
+                      onClose();
+                    }}
                     className={`
               relative flex w-full items-center gap-3
               rounded-lg px-3 py-2.5 text-sm transition
               ${
-                item.active
+                  item.view === activeView
                   ? "bg-[#f4edff] font-semibold text-[#9250df]"
                   : "text-[#666b76] hover:bg-[#f7f7f9] hover:text-[#24252c]"
               }
@@ -206,7 +216,7 @@ export default function Sidebar({
                     <Icon size={17} />
                     <span>{item.label}</span>
 
-                    {item.active && (
+                    {item.view === activeView && (
                       <span className="absolute right-[-12px] top-1/2 h-7 w-[3px] -translate-y-1/2 rounded-l-full bg-[#9850df]" />
                     )}
                   </button>

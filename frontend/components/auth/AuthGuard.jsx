@@ -36,7 +36,7 @@ export default function AuthGuard({ children, guestOnly = false }) {
 
         if (response.ok) {
           if (guestOnly) {
-            router.replace("/");
+            router.replace("/planner");
           } else if (active) {
             setAuthenticated(true);
             setChecking(false);

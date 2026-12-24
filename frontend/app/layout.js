@@ -10,8 +10,8 @@ const geist = Geist({
 });
 
 export const metadata = {
-  title: "Waypoint — AI Trip Planner",
-  description: "Thoughtful trip planning, shaped around you.",
+  title: "Triply — AI Trip Planner",
+  description: "Thoughtful, personalized trip planning shaped around you.",
 };
 
 export default function RootLayout({ children }) {

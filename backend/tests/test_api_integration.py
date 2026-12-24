@@ -19,6 +19,7 @@ from app.auth.dependencies import get_current_user
 from app.auth.models import (
     Base,
     Conversation,
+    SavedTrip,
     SavedTripContext,
     RevokedToken,
     User,
@@ -471,6 +472,97 @@ async def test_trip_context_update_and_delete_cleanup(api_context):
 
     assert conversation is None
     assert trip_context is None
+
+
+@pytest.mark.asyncio
+async def test_saved_trip_survives_chat_deletion_and_is_user_scoped(api_context):
+    client, session_factory, user, session_service = api_context
+    session_id = "saved-trip-session"
+    session_service.sessions[(main.APP_NAME, user.id, session_id)] = (
+        SimpleNamespace(id=session_id, events=[])
+    )
+
+    async with session_factory() as db:
+        db.add(
+            Conversation(
+                id="saved-trip-conversation",
+                user_id=user.id,
+                session_id=session_id,
+                title="Manali trip",
+            )
+        )
+        await db.commit()
+
+    trip = {
+        "status": "complete",
+        "trip_context": {
+            "origin": "Dehradun",
+            "destination": "Manali",
+            "duration_days": 1,
+            "travelers": 2,
+            "total_budget": 1000,
+            "currency": "INR",
+        },
+        "trip_plan": {
+            "destination": "Manali",
+            "duration_days": 1,
+            "estimated_budget": 1000,
+            "currency": "INR",
+            "budget_breakdown": {
+                "accommodation": 350,
+                "food": 200,
+                "transportation": 250,
+                "activities": 100,
+                "emergency_buffer": 100,
+            },
+            "transport_options": [],
+            "itinerary": [
+                {
+                    "day": 1,
+                    "title": "Explore Manali",
+                    "activities": ["Visit Hadimba Temple"],
+                }
+            ],
+            "travel_tips": ["Check local weather before traveling."],
+        },
+    }
+
+    save_response = await client.post("/saved-trips", json={"trip": trip})
+    assert save_response.status_code == 201
+    saved_trip_id = save_response.json()["id"]
+
+    delete_chat_response = await client.delete(
+        f"/sessions/{session_id}",
+    )
+    assert delete_chat_response.status_code == 200
+
+    list_response = await client.get("/saved-trips")
+    assert list_response.status_code == 200
+    assert len(list_response.json()) == 1
+    assert list_response.json()[0]["id"] == saved_trip_id
+    assert list_response.json()[0]["trip_data"]["trip_plan"]["destination"] == "Manali"
+
+    other_user = User(
+        id="saved-trip-other-user",
+        email="other-saved-trip@example.com",
+        hashed_password=hash_password("SecurePassword123"),
+    )
+    async with session_factory() as db:
+        db.add(other_user)
+        await db.commit()
+
+    main.app.dependency_overrides[get_current_user] = lambda: other_user
+    assert (await client.get("/saved-trips")).json() == []
+    assert (
+        await client.delete(f"/saved-trips/{saved_trip_id}")
+    ).status_code == 404
+
+    main.app.dependency_overrides[get_current_user] = lambda: user
+    delete_saved_response = await client.delete(
+        f"/saved-trips/{saved_trip_id}",
+    )
+    assert delete_saved_response.status_code == 200
+    assert (await client.get("/saved-trips")).json() == []
 
 
 @pytest.mark.asyncio
@@ -930,6 +1022,13 @@ async def test_user_delete_cascades_to_owned_application_records(api_context):
                     session_id="cascade-session",
                     context_data={"destination": "Manali"},
                 ),
+                SavedTrip(
+                    id="cascade-saved-trip",
+                    user_id=user.id,
+                    title="Manali trip",
+                    destination="Manali",
+                    trip_data={"trip_plan": {"destination": "Manali"}},
+                ),
             ]
         )
         await db.commit()
@@ -947,6 +1046,12 @@ async def test_user_delete_cascades_to_owned_application_records(api_context):
                 SavedTripContext.session_id == "cascade-session"
             )
         )
+        saved_trip = await db.scalar(
+            select(SavedTrip).where(
+                SavedTrip.id == "cascade-saved-trip"
+            )
+        )
 
     assert conversation is None
     assert trip_context is None
+    assert saved_trip is None

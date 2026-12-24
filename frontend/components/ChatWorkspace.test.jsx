@@ -209,3 +209,159 @@ describe("ChatWorkspace streaming", () => {
     expect(onTripPlan).toHaveBeenCalledWith(tripPlan);
   });
 });
+
+describe("ChatWorkspace saved trips", () => {
+  beforeEach(() => {
+    localStorage.setItem("access_token", "test-token");
+  });
+
+  it("saves the itinerary attached to its own assistant response", async () => {
+    const makeTrip = (destination) => ({
+      status: "complete",
+      trip_context: {
+        destination,
+        duration_days: 1,
+        travelers: 2,
+        total_budget: 1000,
+        currency: "INR",
+      },
+      trip_plan: {
+        destination,
+        duration_days: 1,
+        estimated_budget: 1000,
+        currency: "INR",
+        itinerary: [
+          {
+            day: 1,
+            title: `Explore ${destination}`,
+            activities: [`Visit ${destination}`],
+          },
+        ],
+        budget_breakdown: {
+          accommodation: 350,
+          food: 200,
+          transportation: 250,
+          activities: 100,
+          emergency_buffer: 100,
+        },
+        transport_options: [],
+        travel_tips: [],
+      },
+    });
+
+    const manaliTrip = makeTrip("Manali");
+    const goaTrip = makeTrip("Goa");
+    global.fetch = vi.fn(async (url, options) => {
+      if (String(url).includes("/sessions/session-1/messages")) {
+        return {
+          ok: true,
+          json: async () => ({
+            messages: [
+              { role: "user", message: "Plan Manali" },
+              {
+                role: "assistant",
+                message: "Manali itinerary",
+                trip_plan: manaliTrip,
+              },
+              { role: "user", message: "Plan Goa" },
+              {
+                role: "assistant",
+                message: "Goa itinerary",
+                trip_plan: goaTrip,
+              },
+            ],
+          }),
+        };
+      }
+
+      expect(options.method).toBe("POST");
+      return {
+        ok: true,
+        json: async () => ({ id: "saved-1", destination: "Manali" }),
+      };
+    });
+
+    render(
+      <ChatWorkspace
+        selectedSessionId="session-1"
+        onSessionChange={vi.fn()}
+        onTripPlan={vi.fn()}
+      />,
+    );
+
+    const saveManaliButton = await screen.findByRole("button", {
+      name: "Save Manali trip",
+    });
+    fireEvent.click(saveManaliButton);
+
+    await waitFor(() => {
+      const saveCall = global.fetch.mock.calls.find(
+        ([url, options]) =>
+          String(url).endsWith("/saved-trips") && options.method === "POST",
+      );
+      expect(saveCall).toBeDefined();
+      expect(JSON.parse(saveCall[1].body).trip.trip_plan.destination).toBe(
+        "Manali",
+      );
+    });
+
+    expect(
+      await screen.findByRole("button", { name: "Saved Manali trip" }),
+    ).toBeDisabled();
+  });
+
+  it("shows a saved itinerary card without loading its chat", async () => {
+    const savedTrip = {
+      id: "saved-1",
+      title: "Manali trip",
+      destination: "Manali",
+      created_at: "2026-12-24T00:00:00Z",
+      trip_data: {
+        status: "complete",
+        trip_context: { origin: "Dehradun", travelers: 2 },
+        trip_plan: {
+          destination: "Manali",
+          duration_days: 1,
+          estimated_budget: 1000,
+          currency: "INR",
+          itinerary: [
+            {
+              day: 1,
+              title: "Explore Manali",
+              activities: ["Visit Hadimba Temple"],
+            },
+          ],
+          travel_tips: [],
+        },
+      },
+    };
+
+    global.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [savedTrip],
+    });
+
+    render(
+      <ChatWorkspace
+        selectedSessionId={null}
+        activeView="saved"
+        onSessionChange={vi.fn()}
+        onTripPlan={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("Manali")).toBeInTheDocument();
+    expect(
+      global.fetch.mock.calls.some(([url]) =>
+        String(url).endsWith("/saved-trips"),
+      ),
+    ).toBe(true);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "View itinerary" }),
+    );
+
+    expect(screen.getByText("Day 1: Explore Manali")).toBeInTheDocument();
+    expect(screen.getByText("Visit Hadimba Temple")).toBeInTheDocument();
+  });
+});

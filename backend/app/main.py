@@ -33,7 +33,13 @@ from app.auth.tokens import (
 )
 from app.auth.schemas import RenameConversationRequest
 from app.auth.dependencies import get_current_user
-from app.auth.models import User,Conversation, AsyncSessionLocal, SavedTripContext
+from app.auth.models import (
+    User,
+    Conversation,
+    AsyncSessionLocal,
+    SavedTrip,
+    SavedTripContext,
+)
 from app.agents.trip_planner.schemas import TripPlan, TripPlanningResponse, TripContextUpdate
 from app.agents.trip_planner.agent import root_agent
 from app.config import (
@@ -193,6 +199,10 @@ class ChatRequest(BaseModel):
     )
 
     session_id: str | None = None
+
+
+class SavedTripRequest(BaseModel):
+    trip: TripPlanningResponse
 
 
 
@@ -466,6 +476,91 @@ async def get_sessions(
             }
             for conversation in conversations
         ]
+
+
+@app.post("/saved-trips", status_code=201)
+async def save_trip(
+    request: SavedTripRequest,
+    current_user: User = Depends(get_current_user),
+):
+    trip_plan = request.trip.trip_plan
+    if request.trip.status != "complete" or trip_plan is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Only complete trip plans can be saved",
+        )
+
+    saved_trip = SavedTrip(
+        id=str(uuid4()),
+        user_id=current_user.id,
+        title=f"{trip_plan.destination} trip",
+        destination=trip_plan.destination,
+        trip_data=request.trip.model_dump(mode="json"),
+    )
+
+    async with AsyncSessionLocal() as db:
+        db.add(saved_trip)
+        await db.commit()
+        await db.refresh(saved_trip)
+
+    return {
+        "id": saved_trip.id,
+        "title": saved_trip.title,
+        "destination": saved_trip.destination,
+        "trip_data": saved_trip.trip_data,
+        "created_at": saved_trip.created_at,
+    }
+
+
+@app.get("/saved-trips")
+async def get_saved_trips(
+    current_user: User = Depends(get_current_user),
+):
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(
+            select(SavedTrip)
+            .where(SavedTrip.user_id == current_user.id)
+            .order_by(SavedTrip.created_at.desc())
+        )
+        saved_trips = result.scalars().all()
+
+        return [
+            {
+                "id": saved_trip.id,
+                "title": saved_trip.title,
+                "destination": saved_trip.destination,
+                "trip_data": saved_trip.trip_data,
+                "created_at": saved_trip.created_at,
+            }
+            for saved_trip in saved_trips
+        ]
+
+
+@app.delete("/saved-trips/{saved_trip_id}")
+async def delete_saved_trip(
+    saved_trip_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    async with AsyncSessionLocal() as db:
+        result = await db.execute(
+            select(SavedTrip).where(
+                SavedTrip.id == saved_trip_id,
+                SavedTrip.user_id == current_user.id,
+            )
+        )
+        saved_trip = result.scalar_one_or_none()
+
+        if saved_trip is None:
+            raise HTTPException(
+                status_code=404,
+                detail="Saved trip not found",
+            )
+
+        await db.delete(saved_trip)
+        await db.commit()
+
+    return {"message": "Saved trip deleted successfully"}
+
 
 @app.get("/sessions/{session_id}/messages")
 async def get_session_messages(

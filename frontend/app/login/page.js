@@ -40,7 +40,7 @@ export default function LoginPage() {
 
       localStorage.setItem("access_token", data.access_token);
 
-      router.replace("/");
+      router.replace("/planner");
     } catch (err) {
       toast.error(err.message || "Login failed.");
     } finally {
