@@ -2,9 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import DestinationGallery from "@/components/trip/DestinationGallery";
-import AttractionDetails from "@/components/trip/AttractionDetails";
-import TripControls from "@/components/trip/TripControls";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -110,7 +107,11 @@ export default function DestinationPanel({ tripData = null }) {
 
   const itinerary = tripPlan.itinerary || tripPlan.days || [];
   const budgetBreakdown = tripPlan.budget_breakdown || {};
-  const tips = tripPlan.travel_tips || tripPlan.tips || [];
+  const transportOptions = tripPlan.transport_options || [];
+  const tips =
+    tripPlan.travel_tips?.length > 0
+      ? tripPlan.travel_tips
+      : tripPlan.tips || [];
 
   return (
     <aside className="custom-scrollbar hidden w-[350px] shrink-0 overflow-y-auto border-l border-[#e9eaf0] bg-white p-4 xl:block">
@@ -269,13 +270,69 @@ export default function DestinationPanel({ tripData = null }) {
           </div>
         )}
 
-        {/* Travel tips */}
-        {tips.length > 0 && (
-          <div>
-            <h3 className="mb-2 text-sm font-semibold text-gray-800">
-              Travel tips
-            </h3>
+        {/* Transport options */}
+        <div>
+          <h3 className="mb-3 text-sm font-semibold text-gray-800">
+            Transport options
+          </h3>
 
+          {transportOptions.length > 0 ? (
+            <ul className="space-y-2">
+              {transportOptions.map((option, index) => (
+                <li
+                  key={`${option.mode || "transport"}-${index}`}
+                  className="rounded-xl border border-[#e9eaf0] p-3 text-xs leading-5"
+                >
+                  {typeof option === "string" ? (
+                    <p className="text-gray-600">{option}</p>
+                  ) : (
+                    <>
+                      <p className="font-semibold text-[#292a31]">
+                        {option.mode}
+                        {option.provider && ` · ${option.provider}`}
+                      </p>
+                      {option.estimated_duration && (
+                        <p className="mt-1 text-gray-500">
+                          Duration: {option.estimated_duration}
+                        </p>
+                      )}
+                      {option.estimated_fare && (
+                        <p className="text-gray-500">
+                          Estimated fare: {option.estimated_fare}
+                        </p>
+                      )}
+                      {option.notes && (
+                        <p className="mt-1 text-gray-500">{option.notes}</p>
+                      )}
+                      {option.booking_url?.startsWith("https://") && (
+                        <a
+                          href={option.booking_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="mt-2 inline-block font-medium text-[#9250df] underline"
+                        >
+                          Booking information
+                        </a>
+                      )}
+                    </>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-xs leading-5 text-gray-400">
+              No transport options were available for this route.
+            </p>
+          )}
+        </div>
+
+        {/* Travel tips */}
+        <div>
+          <h3 className="mb-2 text-sm font-semibold text-gray-800">
+            Travel tips
+          </h3>
+
+          {tips.length > 0 ? (
             <ul className="space-y-2">
               {tips.map((tip, index) => (
                 <li
@@ -287,8 +344,12 @@ export default function DestinationPanel({ tripData = null }) {
                 </li>
               ))}
             </ul>
-          </div>
-        )}
+          ) : (
+            <p className="text-xs leading-5 text-gray-400">
+              No travel tips were included in this itinerary.
+            </p>
+          )}
+        </div>
 
       </div>
     </aside>

@@ -52,6 +52,24 @@ function formatValue(value) {
   return String(value);
 }
 
+function stableSerialize(value) {
+  if (Array.isArray(value)) {
+    return `[${value.map(stableSerialize).join(",")}]`;
+  }
+
+  if (value && typeof value === "object") {
+    const entries = Object.keys(value)
+      .sort()
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${stableSerialize(value[key])}`,
+      );
+    return `{${entries.join(",")}}`;
+  }
+
+  return JSON.stringify(value);
+}
+
 export function formatStoredUserMessage(message) {
   const marker = "LATEST USER MESSAGE:";
   const markerIndex = message.indexOf(marker);
@@ -436,6 +454,13 @@ export default function ChatWorkspace({
 }) {
   const router = useRouter();
   const [message, setMessage] = useState("");
+  const [tripRequest, setTripRequest] = useState({
+    destination: "",
+    origin: "",
+    durationDays: "",
+    travelers: "",
+    budget: "",
+  });
   const [messages, setMessages] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
@@ -562,7 +587,8 @@ export default function ChatWorkspace({
   }, [onTripPlan, selectedSessionId]);
 
   useEffect(() => {
-    if (activeView !== "saved") return;
+    if (hasLoadedSavedTrips) return;
+    if (activeView !== "saved" && !selectedSessionId) return;
 
     let active = true;
     const token = localStorage.getItem("access_token");
@@ -601,7 +627,12 @@ export default function ChatWorkspace({
     return () => {
       active = false;
     };
-  }, [activeView, savedTripsRefreshKey]);
+  }, [
+    activeView,
+    hasLoadedSavedTrips,
+    savedTripsRefreshKey,
+    selectedSessionId,
+  ]);
 
   async function saveTripForMessage(messageId, trip) {
     const token = localStorage.getItem("access_token");
@@ -637,6 +668,11 @@ export default function ChatWorkspace({
       }
 
       const savedTrip = await response.json();
+      setSavedTrips((items) =>
+        items.some((item) => item.id === savedTrip.id)
+          ? items
+          : [savedTrip, ...items],
+      );
       setMessages((items) =>
         items.map((item) =>
           item.id === messageId
@@ -693,10 +729,10 @@ export default function ChatWorkspace({
     }
   }
 
-  const handleSubmit = async (e) => {
+  const handleSubmit = async (e, submittedMessage = message) => {
     e?.preventDefault();
 
-    const userMessage = message.trim();
+    const userMessage = submittedMessage.trim();
 
     if (!userMessage || isLoading) return;
 
@@ -873,9 +909,28 @@ export default function ChatWorkspace({
     }
   };
 
+  const handleTripRequestSubmit = (event) => {
+    const prompt = [
+      `Plan a trip to ${tripRequest.destination.trim()} from ${tripRequest.origin.trim()}.`,
+      `Duration: ${tripRequest.durationDays} days.`,
+      `Travelers: ${tripRequest.travelers}.`,
+      `Total budget: INR ${tripRequest.budget}.`,
+      "Generate the complete itinerary now. Do not ask follow-up questions; use a balanced travel style and reasonable assumptions for any optional details not provided.",
+    ].join(" ");
+
+    void handleSubmit(event, prompt);
+  };
+
   function handleNewChat() {
     setMessages([]);
     setMessage("");
+    setTripRequest({
+      destination: "",
+      origin: "",
+      durationDays: "",
+      travelers: "",
+      budget: "",
+    });
     onSessionChange?.(null);
     onTripPlan?.(null);
     onViewChange?.("chat");
@@ -884,6 +939,10 @@ export default function ChatWorkspace({
   async function copyMessage(content) {
     await navigator.clipboard.writeText(content);
   }
+
+  const savedTripFingerprints = new Set(
+    savedTrips.map((savedTrip) => stableSerialize(savedTrip.trip_data)),
+  );
 
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-white">
@@ -933,38 +992,164 @@ export default function ChatWorkspace({
       <div className="custom-scrollbar flex-1 overflow-y-auto px-4 py-6 md:px-7">
         <div className="mx-auto max-w-[690px] space-y-6">
           {messages.length === 0 ? (
-            <div className="flex min-h-[350px] flex-col items-center justify-center text-center">
-              <div className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f4edff] text-[#9855e8]">
-                <Sparkles size={25} />
+            <div className="mx-auto flex min-h-[420px] max-w-[640px] flex-col justify-center py-4">
+              <div className="mb-6 text-center">
+                <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f4edff] text-[#9855e8]">
+                  <Sparkles size={23} />
+                </div>
+                <h2 className="text-2xl font-semibold text-[#292a31]">
+                  Plan your trip in one go
+                </h2>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-gray-400">
+                  Add your trip details once. Triply will use them to create a
+                  complete itinerary without asking these questions again.
+                </p>
               </div>
 
-              <h2 className="text-2xl font-semibold text-[#292a31]">
-                Where would you like to go?
-              </h2>
-
-              <p className="mt-2 max-w-sm text-sm leading-6 text-gray-400">
-                Tell Triply about your destination, budget and travel
-                preferences to start planning.
-              </p>
-
-              <div className="mt-6 flex flex-wrap justify-center gap-2">
-                {[
-                  "Plan a Manali trip",
-                  "Explore Uttarakhand",
-                  "Budget Goa vacation",
-                ].map((suggestion) => (
-                  <button
-                    key={suggestion}
-                    onClick={() => setMessage(suggestion)}
-                    className="rounded-full border border-[#e9e9ef] px-3 py-2 text-xs text-gray-500 transition hover:border-[#c7a5f0] hover:text-[#9250df]"
+              <form
+                onSubmit={handleTripRequestSubmit}
+                className="rounded-2xl border border-[#e9eaf0] bg-white p-5 shadow-sm sm:p-6"
+              >
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <label
+                    htmlFor="trip-destination"
+                    className="text-xs font-semibold text-[#454650]"
                   >
-                    {suggestion}
-                  </button>
-                ))}
-              </div>
+                    Destination
+                    <input
+                      id="trip-destination"
+                      required
+                      value={tripRequest.destination}
+                      onChange={(event) =>
+                        setTripRequest((current) => ({
+                          ...current,
+                          destination: event.target.value,
+                        }))
+                      }
+                      placeholder="e.g. Manali"
+                      className="mt-2 h-11 w-full rounded-xl border border-[#e6e6ec] px-3 text-sm font-normal text-[#30313a] outline-none placeholder:text-gray-400 focus:border-[#9855e8]"
+                    />
+                  </label>
+
+                  <label
+                    htmlFor="trip-origin"
+                    className="text-xs font-semibold text-[#454650]"
+                  >
+                    Starting location
+                    <input
+                      id="trip-origin"
+                      required
+                      value={tripRequest.origin}
+                      onChange={(event) =>
+                        setTripRequest((current) => ({
+                          ...current,
+                          origin: event.target.value,
+                        }))
+                      }
+                      placeholder="e.g. Mumbai"
+                      className="mt-2 h-11 w-full rounded-xl border border-[#e6e6ec] px-3 text-sm font-normal text-[#30313a] outline-none placeholder:text-gray-400 focus:border-[#9855e8]"
+                    />
+                  </label>
+
+                  <label
+                    htmlFor="trip-duration"
+                    className="text-xs font-semibold text-[#454650]"
+                  >
+                    Number of days
+                    <input
+                      id="trip-duration"
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      value={tripRequest.durationDays}
+                      onChange={(event) =>
+                        setTripRequest((current) => ({
+                          ...current,
+                          durationDays: event.target.value,
+                        }))
+                      }
+                      placeholder="e.g. 3"
+                      className="mt-2 h-11 w-full rounded-xl border border-[#e6e6ec] px-3 text-sm font-normal text-[#30313a] outline-none placeholder:text-gray-400 focus:border-[#9855e8]"
+                    />
+                  </label>
+
+                  <label
+                    htmlFor="trip-travelers"
+                    className="text-xs font-semibold text-[#454650]"
+                  >
+                    Number of travelers
+                    <input
+                      id="trip-travelers"
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      value={tripRequest.travelers}
+                      onChange={(event) =>
+                        setTripRequest((current) => ({
+                          ...current,
+                          travelers: event.target.value,
+                        }))
+                      }
+                      placeholder="e.g. 2"
+                      className="mt-2 h-11 w-full rounded-xl border border-[#e6e6ec] px-3 text-sm font-normal text-[#30313a] outline-none placeholder:text-gray-400 focus:border-[#9855e8]"
+                    />
+                  </label>
+
+                  <label
+                    htmlFor="trip-budget"
+                    className="text-xs font-semibold text-[#454650] sm:col-span-2"
+                  >
+                    Total budget (INR)
+                    <input
+                      id="trip-budget"
+                      type="number"
+                      min="1"
+                      step="1"
+                      required
+                      value={tripRequest.budget}
+                      onChange={(event) =>
+                        setTripRequest((current) => ({
+                          ...current,
+                          budget: event.target.value,
+                        }))
+                      }
+                      placeholder="e.g. 80000"
+                      className="mt-2 h-11 w-full rounded-xl border border-[#e6e6ec] px-3 text-sm font-normal text-[#30313a] outline-none placeholder:text-gray-400 focus:border-[#9855e8]"
+                    />
+                  </label>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={
+                    isLoading ||
+                    !tripRequest.destination.trim() ||
+                    !tripRequest.origin.trim() ||
+                    !tripRequest.durationDays ||
+                    !tripRequest.travelers ||
+                    !tripRequest.budget
+                  }
+                  className="mt-5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#9855e8] text-sm font-semibold text-white transition hover:bg-[#8544d4] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Generate my trip
+                  <ArrowUp size={17} />
+                </button>
+                <p className="mt-3 text-center text-[11px] text-gray-400">
+                  One complete request. You can refine the itinerary in chat
+                  afterward.
+                </p>
+              </form>
             </div>
           ) : (
-            messages.map((item, index) => (
+            messages.map((item, index) => {
+              const isSaved =
+                item.saveStatus === "saved" ||
+                (item.tripPlan?.status === "complete" &&
+                  savedTripFingerprints.has(stableSerialize(item.tripPlan)));
+
+              return (
               <div
                 key={item.id || `${item.role}-${index}`}
                 className={`flex items-start gap-2.5 ${
@@ -1026,22 +1211,22 @@ export default function ChatWorkspace({
                             onClick={() =>
                               saveTripForMessage(item.id, item.tripPlan)
                             }
-                            disabled={item.saveStatus === "saving" || item.saveStatus === "saved"}
+                            disabled={item.saveStatus === "saving" || isSaved}
                             aria-label={
-                              item.saveStatus === "saved"
+                              isSaved
                                 ? `Saved ${item.tripPlan.trip_plan.destination} trip`
                                 : `Save ${item.tripPlan.trip_plan.destination} trip`
                             }
                             className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold text-[#9250df] transition hover:bg-[#f4edff] disabled:cursor-default disabled:opacity-70"
                           >
-                            {item.saveStatus === "saved" ? (
+                            {isSaved ? (
                               <BookmarkCheck size={14} />
                             ) : (
                               <BookmarkPlus size={14} />
                             )}
                             {item.saveStatus === "saving"
                               ? "Saving..."
-                              : item.saveStatus === "saved"
+                              : isSaved
                                 ? "Saved"
                                 : "Save trip"}
                           </button>
@@ -1056,13 +1241,15 @@ export default function ChatWorkspace({
                   </div>
                 )}
               </div>
-            ))
+              );
+            })
           )}
         </div>
       </div>
 
       {/* Composer */}
-      <div className="shrink-0 border-t border-[#eeeeF2] bg-white px-4 pb-4 pt-3 md:px-7">
+      {messages.length > 0 && (
+        <div className="shrink-0 border-t border-[#eeeeF2] bg-white px-4 pb-4 pt-3 md:px-7">
         <div className="mx-auto max-w-[690px]">
           <form
             onSubmit={handleSubmit}
@@ -1112,6 +1299,7 @@ export default function ChatWorkspace({
           </p>
         </div>
       </div>
+      )}
         </>
       )}
     </section>

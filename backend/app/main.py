@@ -5,7 +5,7 @@ import httpx
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, Field
 from uuid import uuid4
@@ -478,9 +478,10 @@ async def get_sessions(
         ]
 
 
-@app.post("/saved-trips", status_code=201)
+@app.post("/saved-trips")
 async def save_trip(
     request: SavedTripRequest,
+    response: Response,
     current_user: User = Depends(get_current_user),
 ):
     trip_plan = request.trip.trip_plan
@@ -490,18 +491,35 @@ async def save_trip(
             detail="Only complete trip plans can be saved",
         )
 
-    saved_trip = SavedTrip(
-        id=str(uuid4()),
-        user_id=current_user.id,
-        title=f"{trip_plan.destination} trip",
-        destination=trip_plan.destination,
-        trip_data=request.trip.model_dump(mode="json"),
-    )
+    trip_data = request.trip.model_dump(mode="json")
 
     async with AsyncSessionLocal() as db:
-        db.add(saved_trip)
-        await db.commit()
-        await db.refresh(saved_trip)
+        result = await db.execute(
+            select(SavedTrip).where(SavedTrip.user_id == current_user.id)
+        )
+        saved_trip = next(
+            (
+                item
+                for item in result.scalars()
+                if item.trip_data == trip_data
+            ),
+            None,
+        )
+
+        if saved_trip is None:
+            saved_trip = SavedTrip(
+                id=str(uuid4()),
+                user_id=current_user.id,
+                title=f"{trip_plan.destination} trip",
+                destination=trip_plan.destination,
+                trip_data=trip_data,
+            )
+            db.add(saved_trip)
+            await db.commit()
+            await db.refresh(saved_trip)
+            response.status_code = 201
+        else:
+            response.status_code = 200
 
     return {
         "id": saved_trip.id,

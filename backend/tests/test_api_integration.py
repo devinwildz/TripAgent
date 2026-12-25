@@ -531,6 +531,13 @@ async def test_saved_trip_survives_chat_deletion_and_is_user_scoped(api_context)
     assert save_response.status_code == 201
     saved_trip_id = save_response.json()["id"]
 
+    duplicate_save_response = await client.post(
+        "/saved-trips",
+        json={"trip": trip},
+    )
+    assert duplicate_save_response.status_code == 200
+    assert duplicate_save_response.json()["id"] == saved_trip_id
+
     delete_chat_response = await client.delete(
         f"/sessions/{session_id}",
     )

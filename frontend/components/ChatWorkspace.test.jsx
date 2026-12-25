@@ -96,21 +96,27 @@ describe("ChatWorkspace conversation restoration", () => {
       },
     };
 
-    global.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        session_id: "session-1",
-        messages: [
-          {
-            role: "user",
-            message: "Plan a trip to Manali",
-          },
-          {
-            role: "assistant",
-            message: JSON.stringify(tripPlan),
-          },
-        ],
-      }),
+    global.fetch = vi.fn(async (url) => {
+      if (String(url).endsWith("/saved-trips")) {
+        return { ok: true, json: async () => [] };
+      }
+
+      return {
+        ok: true,
+        json: async () => ({
+          session_id: "session-1",
+          messages: [
+            {
+              role: "user",
+              message: "Plan a trip to Manali",
+            },
+            {
+              role: "assistant",
+              message: JSON.stringify(tripPlan),
+            },
+          ],
+        }),
+      };
     });
 
     const onTripPlan = vi.fn();
@@ -197,16 +203,40 @@ describe("ChatWorkspace streaming", () => {
       />,
     );
 
-    fireEvent.change(
-      screen.getByPlaceholderText("Ask anything about your next trip..."),
-      { target: { value: "Plan a Goa trip" } },
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    const generateButton = screen.getByRole("button", {
+      name: "Generate my trip",
+    });
+    expect(generateButton).toBeDisabled();
+
+    fireEvent.change(screen.getByLabelText("Destination"), {
+      target: { value: "Goa" },
+    });
+    fireEvent.change(screen.getByLabelText("Starting location"), {
+      target: { value: "Mumbai" },
+    });
+    fireEvent.change(screen.getByLabelText("Number of days"), {
+      target: { value: "3" },
+    });
+    fireEvent.change(screen.getByLabelText("Number of travelers"), {
+      target: { value: "2" },
+    });
+    fireEvent.change(screen.getByLabelText("Total budget (INR)"), {
+      target: { value: "30000" },
+    });
+    fireEvent.click(generateButton);
 
     expect(
       await screen.findByText("Here is your Goa itinerary."),
     ).toBeInTheDocument();
     expect(onTripPlan).toHaveBeenCalledWith(tripPlan);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const [url, options] = global.fetch.mock.calls[0];
+    expect(url).toContain("/chat/stream");
+    const requestBody = JSON.parse(options.body);
+    expect(requestBody.message).toContain("trip to Goa from Mumbai");
+    expect(requestBody.message).toContain("Duration: 3 days.");
+    expect(requestBody.message).toContain("Travelers: 2.");
+    expect(requestBody.message).toContain("Total budget: INR 30000.");
   });
 });
 
@@ -252,6 +282,10 @@ describe("ChatWorkspace saved trips", () => {
     const manaliTrip = makeTrip("Manali");
     const goaTrip = makeTrip("Goa");
     global.fetch = vi.fn(async (url, options) => {
+      if (String(url).endsWith("/saved-trips") && !options.method) {
+        return { ok: true, json: async () => [] };
+      }
+
       if (String(url).includes("/sessions/session-1/messages")) {
         return {
           ok: true,
@@ -308,6 +342,83 @@ describe("ChatWorkspace saved trips", () => {
     expect(
       await screen.findByRole("button", { name: "Saved Manali trip" }),
     ).toBeDisabled();
+  });
+
+  it("restores the saved state for a trip after reloading its conversation", async () => {
+    const trip = {
+      status: "complete",
+      trip_context: {
+        origin: "Dehradun",
+        destination: "Manali",
+        duration_days: 2,
+        travelers: 1,
+        total_budget: 80000,
+        currency: "INR",
+      },
+      trip_plan: {
+        destination: "Manali",
+        duration_days: 2,
+        estimated_budget: 80000,
+        currency: "INR",
+        itinerary: [
+          {
+            day: 1,
+            title: "Explore Manali",
+            activities: ["Visit Hadimba Temple"],
+          },
+        ],
+        budget_breakdown: {
+          accommodation: 28000,
+          food: 16000,
+          transportation: 20000,
+          activities: 8000,
+          emergency_buffer: 8000,
+        },
+        transport_options: [],
+        travel_tips: ["Carry warm layers."],
+      },
+    };
+    const savedTrip = {
+      id: "saved-manali",
+      destination: "Manali",
+      trip_data: trip,
+    };
+    global.fetch = vi.fn(async (url) => {
+      if (String(url).endsWith("/saved-trips")) {
+        return { ok: true, json: async () => [savedTrip] };
+      }
+
+      return {
+        ok: true,
+        json: async () => ({
+          messages: [
+            { role: "user", message: "Plan a trip to Manali" },
+            {
+              role: "assistant",
+              message: "Here is your Manali itinerary.",
+              trip_plan: trip,
+            },
+          ],
+        }),
+      };
+    });
+
+    render(
+      <ChatWorkspace
+        selectedSessionId="session-1"
+        onSessionChange={vi.fn()}
+        onTripPlan={vi.fn()}
+      />,
+    );
+
+    expect(
+      await screen.findByRole("button", { name: "Saved Manali trip" }),
+    ).toBeDisabled();
+    expect(
+      global.fetch.mock.calls.some(([url]) =>
+        String(url).endsWith("/saved-trips"),
+      ),
+    ).toBe(true);
   });
 
   it("shows a saved itinerary card without loading its chat", async () => {

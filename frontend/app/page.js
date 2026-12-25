@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL;
-const subscribeToYearChanges = () => () => {};
+const subscribeToYearChanges = () => () => { };
 const getCurrentYear = () => new Date().getFullYear();
 const getServerYear = () => null;
 
@@ -38,8 +38,68 @@ const steps = [
   },
 ];
 
+const techStack = [
+  {
+    category: "Frontend",
+    technologies: ["Next.js", "React", "Tailwind CSS"],
+  },
+  {
+    category: "Backend",
+    technologies: ["Python", "FastAPI", "Uvicorn"],
+  },
+  {
+    category: "AI & research",
+    technologies: ["Google ADK", "Gemini", "Tavily"],
+  },
+  {
+    category: "Data & security",
+    technologies: ["SQLAlchemy", "Alembic", "SQLite", "JWT"],
+  },
+];
+
+const YOUTUBE_VIDEO_URL = "https://youtu.be/8V2TW2KkDfc?si=vuqQ_SbXP-K15rkr";
+
+function getYouTubeEmbedUrl(videoUrl) {
+  try {
+    const url = new URL(videoUrl);
+    const hostname = url.hostname.toLowerCase();
+    const isYouTubeHost =
+      hostname === "youtu.be" ||
+      hostname === "youtube.com" ||
+      hostname.endsWith(".youtube.com") ||
+      hostname === "youtube-nocookie.com" ||
+      hostname.endsWith(".youtube-nocookie.com");
+
+    if (!isYouTubeHost) return null;
+
+    const pathParts = url.pathname.split("/").filter(Boolean);
+    const videoId =
+      hostname === "youtu.be"
+        ? pathParts[0]
+        : url.searchParams.get("v") ||
+          (["embed", "shorts", "live"].includes(pathParts[0])
+            ? pathParts[1]
+            : null);
+
+    if (!videoId || !/^[\w-]{11}$/.test(videoId)) return null;
+
+    const embedUrl = new URL(
+      `https://www.youtube-nocookie.com/embed/${videoId}`,
+    );
+    const startTime = url.searchParams.get("start");
+    if (startTime && /^\d+$/.test(startTime)) {
+      embedUrl.searchParams.set("start", startTime);
+    }
+
+    return embedUrl.toString();
+  } catch {
+    return null;
+  }
+}
+
 export default function LandingPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const youtubeEmbedUrl = getYouTubeEmbedUrl(YOUTUBE_VIDEO_URL);
   const currentYear = useSyncExternalStore(
     subscribeToYearChanges,
     getCurrentYear,
@@ -92,6 +152,7 @@ export default function LandingPage() {
         <nav className="hidden items-center gap-8 text-sm font-medium text-[#666b76] md:flex">
           <a className="transition hover:text-[#292a31]" href="#how-it-works">How it works</a>
           <a className="transition hover:text-[#292a31]" href="#why-triply">Why Triply</a>
+          <a className="transition hover:text-[#292a31]" href="#technology">Tech Stack</a>
           <a className="transition hover:text-[#292a31]" href="#inspiration">Inspiration</a>
         </nav>
 
@@ -204,6 +265,49 @@ export default function LandingPage() {
         </div>
       </section>
 
+      <section
+        id="technology"
+        className="scroll-mt-8 border-y border-[#e9eaf0] bg-white"
+      >
+        <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24 lg:px-12">
+          <div className="mx-auto max-w-2xl text-center">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#9250df]">
+              Our Tech Stack
+            </p>
+            <h2 className="mt-4 text-3xl font-medium tracking-[-0.06em] text-[#20232b] sm:text-4xl">
+              The technology behind every journey.
+            </h2>
+            <p className="mt-4 text-sm leading-6 text-[#737784] sm:text-base">
+              Triply brings modern web technology, AI, and travel research
+              together to make planning feel simple.
+            </p>
+          </div>
+
+          <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {techStack.map((group) => (
+              <article
+                key={group.category}
+                className="rounded-2xl border border-[#e9eaf0] bg-[#f9f8fc] p-5"
+              >
+                <h3 className="text-sm font-semibold text-[#292a31]">
+                  {group.category}
+                </h3>
+                <ul className="mt-4 flex flex-wrap gap-2">
+                  {group.technologies.map((technology) => (
+                    <li
+                      key={technology}
+                      className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-[#666b76] shadow-sm"
+                    >
+                      {technology}
+                    </li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section id="why-triply" className="border-y border-[#e9eaf0] bg-[#f5f6fa]">
         <div className="mx-auto grid max-w-7xl gap-8 px-5 py-10 sm:px-8 md:grid-cols-3 md:gap-0 lg:px-12">
           <div className="md:border-r md:border-[#e9eaf0] md:px-8 md:first:pl-0">
@@ -243,6 +347,56 @@ export default function LandingPage() {
                 </div>
               </article>
             ))}
+          </div>
+        </div>
+      </section>
+
+
+
+      <section className="mx-auto max-w-7xl px-5 py-20 sm:px-8 sm:py-24 lg:px-12">
+        <div className="grid items-center gap-10 lg:grid-cols-[0.8fr_1.2fr] lg:gap-16">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#9250df]">
+              A quick look
+            </p>
+            <h2 className="mt-4 max-w-md text-3xl font-medium leading-tight tracking-[-0.06em] text-[#20232b] sm:text-4xl">
+              From a travel idea to a plan you’ll love.
+            </h2>
+            <p className="mt-5 max-w-lg text-sm leading-7 text-[#737784] sm:text-base">
+              Tell Triply where you want to go, what you enjoy, and what you
+              want to spend. Then shape your day-by-day itinerary in a helpful
+              conversation and save it for later.
+            </p>
+            <Link
+              href={isAuthenticated ? "/planner" : "/register"}
+              className="mt-7 inline-flex h-12 items-center gap-2 rounded-full bg-[#9855e8] px-6 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-[#8544d4]"
+            >
+              {isAuthenticated ? "My Planning" : "Start planning"}
+              <ArrowRight size={16} />
+            </Link>
+          </div>
+
+          <div className="overflow-hidden rounded-[1.75rem] bg-[#17191f] shadow-[0_30px_70px_-40px_rgba(23,25,31,0.5)]">
+            {youtubeEmbedUrl ? (
+              <iframe
+                className="aspect-video w-full"
+                src={youtubeEmbedUrl}
+                title="Triply video"
+                loading="lazy"
+                referrerPolicy="strict-origin-when-cross-origin"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+              />
+            ) : (
+              <a
+                className="flex aspect-video items-center justify-center px-6 text-center text-sm font-medium text-white underline"
+                href={YOUTUBE_VIDEO_URL}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Watch the Triply video on YouTube
+              </a>
+            )}
           </div>
         </div>
       </section>
